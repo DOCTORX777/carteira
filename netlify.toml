@@ -1,0 +1,15 @@
+# Site estático — sem etapa de build. Netlify serve a pasta raiz.
+[build]
+  publish = "."
+  command = ""
+
+# Cache dos ícones (moedas/NFTs) e dados
+[[headers]]
+  for = "/nft/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
+
+[[headers]]
+  for = "/*.json"
+  [headers.values]
+    Cache-Control = "public, max-age=3600"

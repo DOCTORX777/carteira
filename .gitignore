@@ -1,0 +1,9 @@
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Arquivos de teste/debug
+debug*.html
+dbg*.html
+*.tmp
