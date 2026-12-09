@@ -161,8 +161,8 @@
   nav button.act{color:var(--vio)}
   .side-brand{display:none}
   nav svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-  .fab{justify-self:center}
-  .fab .c{width:50px;height:50px;border-radius:50%;background:var(--vio);display:grid;place-items:center;box-shadow:0 6px 20px rgba(139,124,246,.35),inset 0 1px 0 rgba(255,255,255,.4)}
+  .fab{justify-self:center;align-self:center;transform:translateY(-13px)}
+  .fab .c{width:56px;height:56px;border-radius:50%;background:var(--vio);display:grid;place-items:center;border:4px solid var(--bg);box-shadow:0 10px 24px rgba(139,124,246,.5),inset 0 1px 0 rgba(255,255,255,.45)}
   .fab .c svg{width:27px;height:27px;stroke:#120f2e;stroke-width:2.4}
   .fab:active .c{background:var(--vio-dk)}
 
@@ -280,7 +280,7 @@
     nav button.act{background:rgba(139,124,246,.14);color:var(--vio2)}
     @media(hover:hover){nav button:hover{background:rgba(255,255,255,.05)}}
     nav svg{width:21px;height:21px}
-    .fab{order:-1;transform:none;margin:0 0 14px}
+    .fab{order:-1;transform:none;align-self:stretch;justify-self:stretch;margin:0 0 14px}
     .fab .c{width:100%;height:auto;border-radius:12px;padding:13px;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:9px;box-shadow:none}
     .fab .c svg{width:20px;height:20px}
     .fab .c::after{content:'Trocar';color:#120f2e;font-weight:800;font-size:14.5px}
