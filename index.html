@@ -381,13 +381,55 @@ async function carregarMercado(){
     if(S.aba==='mercado'||S.aba==='ajustes')render();
   }catch(e){}
 }
+
+/* ===== MERCADO EM TEMPO REAL (CoinGecko ao vivo) ===== */
+let ultimoMercado=0;
+async function atualizarMercadoVivo(){
+  try{
+    const r=await fetch('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=1&price_change_percentage=24h');
+    if(!r.ok)throw 0; const arr=await r.json();
+    arr.forEach(m=>{ const tkr=(m.symbol||'').toUpperCase(); if(!tkr)return;
+      let c=catMap[tkr];
+      if(!c){ c={tkr:tkr,nome:m.name,cor:corDe(tkr)}; catMap[tkr]=c; CATALOG.push(c); }
+      c.preco=m.current_price; c.chg=(m.price_change_percentage_24h||0); c.cg=m.id; if(m.image)c.img=m.image;
+    });
+    S.ativos.forEach(a=>{ const c=catMap[a.tkr]; if(c){ a.preco=c.preco; a.chg=c.chg; if(c.cg)a.cg=c.cg; } });
+    S.precoStatus='Ao vivo • '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    ultimoMercado=Date.now(); salvar();
+    if(S.aba==='carteira'||S.aba==='mercado'||S.aba==='ajustes') render();
+    return true;
+  }catch(e){ return false; }
+}
+
+/* ===== GRÁFICO REAL (histórico da carteira por período) ===== */
+let GRAF_REAL=null; const chartCache={};
+async function carregarGraficoReal(){
+  const dias={'1D':1,'1S':7,'1M':30,'1A':365,'TUDO':'max'}[S.tf]||30;
+  const owned=S.ativos.filter(a=>a.cg && a.qtd>0);
+  if(!owned.length){ GRAF_REAL=null; desenharChart(); return; }
+  const key=S.tf+'|'+owned.map(a=>a.cg+':'+a.qtd).join(',')+'|'+S.caixa;
+  if(chartCache[key]){ GRAF_REAL=chartCache[key]; desenharChart(); return; }
+  try{
+    const series=await Promise.all(owned.map(a=>
+      fetch(`https://api.coingecko.com/api/v3/coins/${a.cg}/market_chart?vs_currency=usd&days=${dias}`)
+        .then(r=>r.ok?r.json():null).then(j=>(j&&j.prices)?{qtd:a.qtd,prices:j.prices}:null).catch(()=>null)
+    ));
+    const ok=series.filter(Boolean);
+    if(!ok.length){ GRAF_REAL=null; desenharChart(); return; }
+    const n=Math.min(...ok.map(s=>s.prices.length));
+    const out=[];
+    for(let i=0;i<n;i++){ let v=S.caixa; ok.forEach(s=>{ v+=s.qtd*s.prices[i][1]; }); out.push(v); }
+    chartCache[key]=out; GRAF_REAL=out; desenharChart();
+  }catch(e){ GRAF_REAL=null; desenharChart(); }
+}
+
 let NFT_CAT=[]; const nftMap={};
 async function carregarNFTs(){ try{ const r=await fetch('nfts.json'); if(!r.ok)throw 0; NFT_CAT=await r.json(); NFT_CAT.forEach(x=>nftMap[x.id]=x); if(S.aba==='carteira'&&S.pill==='nfts')render(); }catch(e){} }
 function nftInfo(id){ if(NFT_CAT.length && !nftMap[NFT_CAT[0].id]) NFT_CAT.forEach(x=>nftMap[x.id]=x); return nftMap[id]||{id:id,n:id,f:null,s:'ETH',img:'nft/'+id+'.png'}; }
 function fmtFloor(n){ return n.f!=null ? (n.f+' '+(n.s||'ETH')) : '—'; }
 
 const PADRAO = {
-  dono:'Carteira', moeda:'$', caixa:500, sim:false, oculto:false, notif:false, aba:'carteira', pill:'cripto', tf:'1M', precoStatus:'',
+  dono:'Carteira', moeda:'$', caixa:500, sim:true, oculto:false, notif:false, aba:'carteira', pill:'cripto', tf:'1M', precoStatus:'',
   ativos:[ novaMoeda('ETH',0.21), novaMoeda('SOL',3.5), novaMoeda('XRP',1200), novaMoeda('DOGE',5000), novaMoeda('LINK',40) ],
   nfts:['bored-ape-yacht-club','cryptopunks','azuki'],
   txs:[], graf:[], swaps:[],
@@ -416,10 +458,13 @@ function txtOn(hex){ try{const h=hex.replace('#','');const r=parseInt(h.substr(0
   return (0.299*r+0.587*g+0.114*b)>150?'#0a0a0a':'#ffffff';}catch(e){return '#fff';} }
 function coinSym(c,size){
   const tkr=(typeof c==='string'?c:c.tkr||'').toUpperCase();
-  const cor=(typeof c==='object'&&c.cor)|| (catMap[tkr]&&catMap[tkr].cor) || '#6b7280';
+  const obj=(typeof c==='object')?c:catMap[tkr];
+  const cor=(obj&&obj.cor)||'#6b7280';
   const st=size?`width:${size}px;height:${size}px;font-size:${Math.round(size*0.34)}px`:'';
   const ic=ICONS[tkr];
   if(ic) return `<span class="sym ico" style="${st}">${ic}</span>`;
+  const img=obj&&obj.img;
+  if(img) return `<span class="sym ico" style="${st};background:${cor}"><img src="${img}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover" onerror="this.remove()"></span>`;
   return `<span class="sym" style="background:${cor};color:${txtOn(cor)};${st}">${tkr.slice(0,2)}</span>`;
 }
 
@@ -496,7 +541,7 @@ function telaCarteira(){
     : mkEdit(fmt(total()), total().toFixed(2),'num',v=>{ const t=total(); if(t>0){ const f=v/t; S.ativos.forEach(c=>c.qtd*=f); S.caixa*=f; } else { S.caixa=Math.max(0,v); } }) );
   const hchart=el('<div class="hero-chart"><canvas id="chart"></canvas></div>');
   const tf=el('<div class="tf"></div>');
-  ['1D','1S','1M','1A','TUDO'].forEach(t=>{const b=el(`<button class="${S.tf===t?'on':''}">${t}</button>`);b.onclick=()=>{S.tf=t;salvar();render();};tf.appendChild(b);});
+  ['1D','1S','1M','1A','TUDO'].forEach(t=>{const b=el(`<button class="${S.tf===t?'on':''}">${t}</button>`);b.onclick=()=>{S.tf=t;salvar();render();carregarGraficoReal();};tf.appendChild(b);});
   hchart.appendChild(tf);
   hero.append(hbal,hchart); wrap.appendChild(hero);
 
@@ -616,7 +661,7 @@ function telaHistorico(){
 function telaAjustes(){
   const w=el('<div></div>'); w.appendChild(el('<div class="scrhead" style="margin-top:14px">Ajustes</div>'));
   const c1=el('<div class="set-card"></div>');
-  const r1=el(`<div class="set-row"><div><div class="l">Mercado ao vivo</div><div class="d">Os preços sobem e descem sozinhos.</div></div><div class="sw ${S.sim?'on':''}"></div></div>`);
+  const r1=el(`<div class="set-row"><div><div class="l">Atualização automática</div><div class="d">Atualiza os preços reais a cada minuto.</div></div><div class="sw ${S.sim?'on':''}"></div></div>`);
   r1.querySelector('.sw').onclick=()=>{S.sim=!S.sim;salvar();render();ligarSim();}; c1.appendChild(r1);
   const rn=el(`<div class="set-row"><div><div class="l">Notificações</div><div class="d">Avisa quando uma troca concluir. No iPhone, adicione à Tela de Início primeiro.</div></div><div class="sw ${S.notif?'on':''}"></div></div>`);
   rn.querySelector('.sw').onclick=()=>{ if(!S.notif){pedirNotif();} else {S.notif=false;salvar();render();} }; c1.appendChild(rn);
@@ -827,16 +872,11 @@ function secaoPendentes(){
 
 /* ===================== PREÇOS AO VIVO (só roda local; no app publicado a internet é bloqueada) ===================== */
 async function atualizarPrecos(btn){
-  const ids=[...new Set(CATALOG.map(c=>c.cg).filter(Boolean))].join(',');
   if(btn){btn.textContent='...';btn.disabled=true;}
-  try{
-    const r=await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd&include_24hr_change=true`);
-    if(!r.ok)throw 0; const d=await r.json();
-    CATALOG.forEach(c=>{const p=d[c.cg];if(p){c.preco=p.usd;c.chg=p.usd_24h_change||0;}});
-    S.ativos.forEach(a=>{const p=d[a.cg];if(p){a.preco=p.usd;a.chg=p.usd_24h_change||0;}});
-    S.precoStatus='Atualizado ao vivo agora'; salvar();
-    if(S.aba==='ajustes'||S.aba==='carteira'||S.aba==='mercado') render();
-  }catch(e){ S.precoStatus='Offline — o preço ao vivo só funciona rodando o arquivo no PC'; if(S.aba==='ajustes'){const p=$('#pst');if(p)p.textContent=S.precoStatus; if(btn){btn.textContent='Atualizar';btn.disabled=false;}} }
+  const ok=await atualizarMercadoVivo();
+  if(ok){ carregarGraficoReal(); }
+  else{ S.precoStatus='Sem conexão com o mercado agora. Tente de novo.'; const p=$('#pst'); if(p)p.textContent=S.precoStatus; }
+  if(btn){ btn.textContent='Atualizar'; btn.disabled=false; }
 }
 
 /* ===================== GRÁFICO ===================== */
@@ -844,7 +884,7 @@ function desenharChart(){
   const cv=$('#chart'); if(!cv)return;
   const dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight; if(!w||!h)return;
   cv.width=w*dpr;cv.height=h*dpr;const x=cv.getContext('2d');x.scale(dpr,dpr);
-  let d=S.graf.slice(-80);
+  let d=(GRAF_REAL&&GRAF_REAL.length>2)?GRAF_REAL:S.graf.slice(-80);
   if(d.length<3){const t=total()||100,pts={'1D':24,'1S':30,'1M':40,'1A':50,'TUDO':60}[S.tf]||40;d=[];let v=t*0.9;
     for(let i=0;i<pts;i++){v+=(Math.random()-.42)*t*0.025;d.push(Math.max(t*0.4,v));}d.push(t);}
   const mn=Math.min(...d),mx=Math.max(...d),rg=(mx-mn)||1; const px=i=>i/(d.length-1)*w,py=v=>h-8-((v-mn)/rg)*(h-20);
@@ -856,11 +896,9 @@ function desenharChart(){
 }
 
 /* ===================== MERCADO AO VIVO (simulação) ===================== */
-let simTimer=null;
-function ligarSim(){clearInterval(simTimer);simTimer=null;if(!S.sim)return;
-  simTimer=setInterval(()=>{S.ativos.forEach(c=>{const d=(Math.random()-.5)*2;c.preco=Math.max(0.000001,c.preco*(1+d/100));c.chg=(c.chg||0)+d;});
-    S.graf.push(total());if(S.graf.length>140)S.graf.shift();salvar();
-    if(S.aba==='carteira')desenharChart();if(S.aba==='mercado')render();},1500);}
+let liveTimer=null;
+function ligarSim(){ clearInterval(liveTimer); liveTimer=null; if(!S.sim)return;
+  liveTimer=setInterval(()=>{ atualizarMercadoVivo(); if(S.aba==='carteira') carregarGraficoReal(); }, 60000); }
 
 /* ===================== INÍCIO ===================== */
 function notify(titulo,corpo){ try{ if(window.Notification && Notification.permission==='granted') new Notification(titulo,{body:corpo||''}); }catch(e){} toast(corpo||titulo); }
@@ -879,7 +917,9 @@ function start(){
     window.visualViewport.addEventListener('resize',ajustarSheet);
     window.visualViewport.addEventListener('scroll',ajustarSheet);
   }
-  render(); ligarSim(); carregarMercado(); carregarNFTs();
+  render(); carregarMercado(); carregarNFTs();
+  atualizarMercadoVivo().then(()=>{ if(S.aba==='carteira') carregarGraficoReal(); });
+  ligarSim();
 }
 
 /* ===================== LOGOS (embutidos) ===================== */
