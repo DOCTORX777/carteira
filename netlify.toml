@@ -12,4 +12,15 @@
 [[headers]]
   for = "/*.json"
   [headers.values]
-    Cache-Control = "public, max-age=3600"
+    Cache-Control = "public, max-age=300"
+
+# Nunca servir HTML velho: sempre revalida (atualizacoes aparecem na hora)
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
