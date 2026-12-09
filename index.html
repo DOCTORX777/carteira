@@ -39,7 +39,7 @@
   :focus-visible{outline:2px solid var(--vio2);outline-offset:2px}
   @media (prefers-reduced-motion: reduce){*{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}}
 
-  #app{position:relative;width:100%;height:100%;height:100dvh;display:flex;flex-direction:column;
+  #app{position:relative;width:100%;height:100vh;height:100dvh;height:var(--vh,100dvh);display:flex;flex-direction:column;
     background:var(--bg);overflow:hidden}
   #app::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
     background:
@@ -905,6 +905,7 @@ function ligarSim(){ clearInterval(liveTimer); liveTimer=null; if(!S.sim)return;
 function notify(titulo,corpo){ try{ if(window.Notification && Notification.permission==='granted') new Notification(titulo,{body:corpo||''}); }catch(e){} toast(corpo||titulo); }
 function pedirNotif(){ try{ if(!window.Notification){toast('Este navegador não suporta notificações');return;}
   Notification.requestPermission().then(p=>{ S.notif=(p==='granted'); salvar(); render(); if(p==='granted') notify('Carteira','Notificações ativadas'); else toast('Permissão de notificação negada'); }); }catch(e){toast('Não foi possível ativar');} }
+function setVH(){ try{ const h=window.innerHeight; if(h) document.documentElement.style.setProperty('--vh', h+'px'); }catch(e){} }
 function start(){
   (function(){const now=Date.now();let m=false;for(const sw of [...S.swaps]){if(now>=sw.concluiEm){completarSwap(sw);m=true;}}if(m)salvar();})();
   setInterval(()=>{ if(!S.swaps.length)return; const now=Date.now();let done=null;
@@ -913,9 +914,11 @@ function start(){
     S.swaps.forEach(sw=>{const cd=document.querySelector('[data-cd="'+sw.id+'"]');if(cd)cd.textContent=mmss(Math.max(0,sw.concluiEm-now));
       const bar=document.querySelector('[data-sw="'+sw.id+'"] .bar i');if(bar)bar.style.width=((1-Math.max(0,sw.concluiEm-now)/SWAP_MS)*100).toFixed(1)+'%';});
   },1000);
-  addEventListener('resize',()=>{if(S.aba==='carteira')desenharChart();});
+  setVH();
+  addEventListener('resize',()=>{ setVH(); if(S.aba==='carteira')desenharChart(); });
+  addEventListener('orientationchange',()=>setTimeout(()=>{setVH();if(S.aba==='carteira')desenharChart();},300));
   if(window.visualViewport){
-    window.visualViewport.addEventListener('resize',ajustarSheet);
+    window.visualViewport.addEventListener('resize',()=>{setVH();ajustarSheet();});
     window.visualViewport.addEventListener('scroll',ajustarSheet);
   }
   render(); carregarMercado(); carregarNFTs();
